@@ -270,3 +270,22 @@ td small.record-id{display:block;margin-top:6px;font-size:10px}
 .card-record-id{display:block;margin-bottom:12px}
 .paginated-table th:first-child,.paginated-table td:first-child{padding-left:22px}
 .calendar-event .record-id{font-size:9px}
+
+/* Compact pill actions in booking and attendance tables. */
+.row-actions{gap:6px}
+.action-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:500;line-height:1.2;border:1px solid var(--border);background:var(--canvas);color:#2E392F;white-space:nowrap}
+.action-btn.icon-only{padding:6px;min-width:28px;min-height:28px;justify-content:center}
+.action-btn:hover{background:#E6ECE2;border-color:#C2CEBC}
+.action-btn.primary{background:#E6EFDF;border-color:#C6D9BC;color:#3D663C}
+.action-btn.primary:hover{background:#D8E7CD;border-color:#B0CA9F}
+.action-btn.warning{background:#FFF6E6;border-color:#ECD7B0;color:#8A5E14}
+.action-btn.warning:hover{background:#FCECD0;border-color:#E0C28C}
+.action-btn.danger{background:#FDF1ED;border-color:#EBCAC0;color:#B45C43}
+.action-btn.danger:hover{background:#F9E3DC;border-color:#DFB1A3}
+.action-btn.muted{opacity:.65}
+.action-btn.muted:hover{opacity:1}
+.credit-preview{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:center;padding:10px 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface);align-self:end}
+.credit-preview>div{display:flex;flex-direction:column;gap:4px}
+.credit-preview span{font-size:10px;color:var(--muted)}
+.credit-preview strong{font-family:var(--font-mono);font-size:16px;font-weight:500;color:#2E392F}
+.credit-preview strong.danger{color:#B45C43}
