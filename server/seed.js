@@ -1,23 +1,33 @@
-import fs from 'node:fs/promises';
+﻿import fs from 'node:fs/promises';
 import bcrypt from 'bcryptjs';
 import {pool,rows,tx} from './db.js';
 import {defaults} from './domain.js';
 import {migrate} from './migrate.js';
 const sql=await fs.readFile(new URL('./schema.sql',import.meta.url),'utf8');for(const statement of sql.split(';').filter(s=>s.trim()))await pool.query(statement);
 await migrate();
-if((await rows(pool,'SELECT id FROM studios LIMIT 1')).length){console.log('Schema verified. Existing data preserved.');await pool.end();process.exit(0);}
+const existingStudios=await rows(pool,'SELECT id FROM studios ORDER BY id LIMIT 1');
+if(existingStudios.length){
+ const studioId=existingStudios[0].id,pw=await bcrypt.hash('StudioSync!2026',12);
+ const [branch]=await rows(pool,'SELECT id FROM branches WHERE studio_id=? AND deleted_at IS NULL ORDER BY is_main DESC,id LIMIT 1',[studioId]);
+ const [existingTrainer]=await rows(pool,'SELECT id,branch_id FROM trainers WHERE studio_id=? AND email=? AND deleted_at IS NULL',[studioId,'talor@pura.example']);
+ let trainerBranch=existingTrainer?.branch_id||branch?.id;
+ if(!existingTrainer&&branch){const [created]=await pool.query('INSERT INTO trainers (studio_id,branch_id,first_name,email,specialization) VALUES (?,?,?,?,?)',[studioId,branch.id,'Talor','talor@pura.example','Hatha Vinyasa, Mat Pilates']);trainerBranch=branch.id;}
+ const [trainerUser]=await rows(pool,'SELECT id FROM users WHERE studio_id=? AND email=?',[studioId,'talor@pura.example']);
+ if(!trainerUser&&trainerBranch)await pool.query("INSERT INTO users (studio_id,name,email,password_hash,role,branch_ids,member_id) VALUES (?,?,?,?,'Trainer',?,NULL)",[studioId,'Talor Trainer','talor@pura.example',pw,JSON.stringify([trainerBranch])]);
+ console.log('Schema verified. Existing data preserved; trainer login ensured.');await pool.end();process.exit(0);
+}
 const pw=await bcrypt.hash('StudioSync!2026',12);
 await tx(async c=>{
  await c.query('INSERT INTO studios (name,email,address,settings) VALUES (?,?,?,?)',['Pura Yoga Makati','hello@pura.example','Ground Floor, Eton Residences Greenbelt, Legaspi Street, Makati',JSON.stringify(defaults)]);
  await c.query("INSERT INTO branches (studio_id,name,address,contact,is_main) VALUES (1,'Makati','Eton Residences Greenbelt, Legaspi Street, Makati','+63 906 013 4339',TRUE)");
  await c.query("INSERT INTO rooms (studio_id,branch_id,name,capacity,description) VALUES (1,1,'Main Practice Room',15,'A quiet, light-filled space for movement and mindfulness.')");
- for(const [name,role,mail,mid] of [['Studio Admin','Admin','admin@studiosync.local',null],['Front Desk','Staff','staff@studiosync.local',null],['Sofia Reyes','Member','member@studiosync.local',1]])await c.query('INSERT INTO users (studio_id,name,email,password_hash,role,branch_ids,member_id) VALUES (1,?,?,?,?,?,?)',[name,mail,pw,role,'[1]',mid]);
+ for(const [name,role,mail,mid] of [['Studio Admin','Admin','admin@studiosync.local',null],['Front Desk','Staff','staff@studiosync.local',null],['Talor Trainer','Trainer','talor@pura.example',null],['Sofia Reyes','Member','member@studiosync.local',1]])await c.query('INSERT INTO users (studio_id,name,email,password_hash,role,branch_ids,member_id) VALUES (1,?,?,?,?,?,?)',[name,mail,pw,role,'[1]',mid]);
  const trainers=[['Talor','Hatha Vinyasa, Mat Pilates'],['Isabel','Hatha Vinyasa, Sound Healing'],['Helen','Vinyasa, Yin Yoga'],['Hanna','Yogilates'],['Natasha','Yogilates']];
  for(const [first_name,specialization] of trainers)await c.query('INSERT INTO trainers (studio_id,branch_id,first_name,email,specialization) VALUES (1,1,?,?,?)',[first_name,first_name.toLowerCase()+'@pura.example',specialization]);
  const classes=[['Hatha Yoga','Yoga',60,12,650],['Vinyasa Yoga','Yoga',60,12,700],['Hatha Vinyasa','Yoga',60,12,700],['Yin Yoga','Yoga',75,10,750],['Acro Yoga','Yoga',90,12,900],['Mat Pilates','Pilates',60,10,750],['Yogilates','Hybrid Fitness',60,12,750],['Guided Meditation','Meditation',60,15,550],['Breathwork','Wellness',60,12,700],['Sound Healing','Sound Therapy',60,12,1000],['Yin Yoga & Sound Healing','Workshop',90,10,1500]];
  for(const [name,type,duration,capacity,price] of classes)await c.query('INSERT INTO classes (studio_id,name,type,duration,capacity,price,description) VALUES (1,?,?,?,?,?,?)',[name,type,duration,capacity,price,'A mindful practice for every body. Sample class details and pricing.']);
  const plans=[['Single Class Drop-in',1,7,799],['Starter Package',5,30,3500],['Regular Package',10,60,6500],['Wellness Package',20,90,12000],['Monthly Unlimited',null,30,7500],['Private Yoga Session',1,30,2000]];
- for(const [name,credits,duration,price] of plans)await c.query('INSERT INTO plans (studio_id,name,credits,duration,price,description,branch_ids,class_ids) VALUES (1,?,?,?,?,?,\'[1]\',\'[]\')',[name,credits,duration,price,'Sample package — not an official Pura Yoga rate.']);
+ for(const [name,credits,duration,price] of plans)await c.query('INSERT INTO plans (studio_id,name,credits,duration,price,description,branch_ids,class_ids) VALUES (1,?,?,?,?,?,\'[1]\',\'[]\')',[name,credits,duration,price,'']);
  const names=['Sofia Reyes','Miguel Santos','Isabella Cruz','Lucas Garcia','Amara Flores','Noah Mendoza','Mia Torres','Elijah Ramos','Ava Navarro','Liam Castillo','Chloe Bautista','Ethan Lim','Gabriela Tan','Daniel Rivera','Olivia Aquino','Mateo Fernandez','Luna Villanueva','Andres Dela Cruz','Camila Perez','Rafael Diaz','Julia Mercado','Sebastian Ong','Aria Pascual','Gabriel Chua'];
  for(let i=0;i<names.length;i++){
  const [first,...last]=names[i].split(' '),plan=(i%4)+2,gender=i%2===0?'Female':'Male';await c.query('INSERT INTO members (studio_id,branch_id,first_name,last_name,email,contact,gender,joined_at) VALUES (1,1,?,?,?,?,?,DATE_SUB(UTC_DATE(),INTERVAL ? DAY))',[first,last.join(' '),`${first.toLowerCase()}.${i+1}@example.com`,'+63 917 000 '+String(i+1).padStart(4,'0'),gender,i*3+5]);
@@ -89,10 +99,10 @@ await tx(async c=>{
  await c.query('INSERT INTO retreat_itinerary (studio_id,retreat_id,room_id,trainer_id,title,start_at,end_at,location) VALUES (1,?,NULL,?,?,?,?,?)',[rt.id,trainerId,title,rs,re,location]);
  }
  const samplePays=await rows(c,"SELECT id,amount FROM payments WHERE studio_id=1 AND status='Paid' ORDER BY id LIMIT 3");
- for(const [idx,reason] of ['Unused single session adjustment','Workshop schedule change — partial refund','Duplicate GCash transfer reversal'].entries()){
+ for(const [idx,reason] of ['Unused single session adjustment','Workshop schedule change â€” partial refund','Duplicate GCash transfer reversal'].entries()){
  const p=samplePays[idx];if(p)await c.query("INSERT INTO refunds (studio_id,payment_id,amount,reason,status,user_id) VALUES (1,?,?,?,'Processed',1)",[p.id,Math.min(Number(p.amount),[700,1500,3500][idx]),reason]);
  }
  await c.query("INSERT INTO notifications (studio_id,member_id,title,message) VALUES (1,1,'Welcome to your practice','Your sample membership is ready. Explore the schedule and find your next class.')");
  await c.query("INSERT INTO activity_logs (studio_id,user_id,module,action,reference) VALUES (1,1,'System','Sample studio created','Demo data')");
 });
-console.log('Sample studio seeded. Local demo accounts: admin@studiosync.local, staff@studiosync.local, member@studiosync.local — password: StudioSync!2026');await pool.end();
+console.log('Sample studio seeded. Local demo accounts: admin@studiosync.local, staff@studiosync.local, member@studiosync.local â€” password: StudioSync!2026');await pool.end();
